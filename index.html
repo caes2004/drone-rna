@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador de altitud de un drone · RNA</title>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<style>
+  :root{
+    --azul:#0b3b66; --azul2:#1565c0; --cielo1:#cfe8ff; --cielo2:#eef7ff;
+    --texto:#0f172a; --suave:#64748b; --borde:#e2e8f0; --fondo:#f4f7fb; --card:#fff;
+    --naranja:#ea580c; --verde:#15803d; --rojo:#b91c1c;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--fondo);color:var(--texto);line-height:1.45}
+  header{background:linear-gradient(120deg,#082f52,var(--azul2));color:#fff;padding:22px 20px 30px}
+  header .wrap{max-width:1180px;margin:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+  header h1{margin:0;font-size:1.6rem;letter-spacing:-.01em}
+  header p{margin:.3rem 0 0;opacity:.85}
+  .estado{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.12);padding:6px 12px;border-radius:999px;font-size:.85rem}
+  .punto{width:9px;height:9px;border-radius:50%;background:#fbbf24}
+  .punto.ok{background:#4ade80}.punto.error{background:#f87171}
+  main{max-width:1180px;margin:-16px auto 40px;padding:0 16px;display:grid;grid-template-columns:380px 1fr;gap:16px}
+  .card{background:var(--card);border:1px solid var(--borde);border-radius:16px;padding:18px;box-shadow:0 1px 3px rgba(15,23,42,.05)}
+  .card h2{margin:0 0 12px;font-size:1rem;display:flex;align-items:center;gap:8px}
+  .card h2 small{font-weight:400;color:var(--suave);font-size:.8rem}
+  .col{display:flex;flex-direction:column;gap:16px}
+  .campo{margin-bottom:14px}
+  .campo label{display:flex;justify-content:space-between;align-items:center;font-size:.88rem;font-weight:600;margin-bottom:6px}
+  .campo .num{display:flex;align-items:center;gap:4px}
+  .campo input[type=number]{width:86px;padding:6px 8px;border:1px solid var(--borde);border-radius:8px;font:inherit;font-weight:600;text-align:right}
+  .campo .u{color:var(--suave);font-weight:400;font-size:.82rem;width:30px}
+  input[type=range]{width:100%;accent-color:var(--azul2)}
+  .rango{display:flex;justify-content:space-between;font-size:.72rem;color:var(--suave)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+  .chip{border:1px solid var(--borde);background:#f8fafc;border-radius:999px;padding:5px 11px;font-size:.8rem;cursor:pointer}
+  .chip:hover{border-color:var(--azul2);color:var(--azul2)}
+  .btn{appearance:none;border:0;border-radius:10px;padding:11px 14px;font:inherit;font-weight:600;cursor:pointer;width:100%}
+  .btn-prim{background:var(--azul2);color:#fff}
+  .btn-sec{background:#e8f1fb;color:var(--azul)}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .fila-btn{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .resultados{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .kpi{background:var(--card);border:1px solid var(--borde);border-radius:16px;padding:14px 16px}
+  .kpi .t{font-size:.8rem;color:var(--suave)}
+  .kpi .v{font-size:2rem;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.15}
+  .kpi .v span{font-size:1rem;font-weight:500;color:var(--suave);margin-left:3px}
+  .kpi .s{font-size:.78rem;color:var(--suave)}
+  .kpi.prin{background:linear-gradient(135deg,#0b3b66,#1565c0);color:#fff;border:0}
+  .kpi.prin .t,.kpi.prin .s,.kpi.prin .v span{color:rgba(255,255,255,.8)}
+  .escena{position:relative;height:430px;border-radius:14px;overflow:hidden;background:linear-gradient(#9ccaf5,var(--cielo1) 55%,var(--cielo2))}
+  .escena svg{width:100%;height:100%;display:block}
+  .aviso{display:none;margin-top:10px;background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:10px;padding:8px 12px;font-size:.85rem}
+  canvas{width:100%;height:260px;display:block}
+  .leyenda{display:flex;gap:16px;font-size:.8rem;color:var(--suave);margin-top:6px;flex-wrap:wrap}
+  .leyenda i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:5px;border-radius:2px}
+  .red{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:6px 0 12px}
+  .capa{flex:1;text-align:center;background:#f1f5f9;border-radius:10px;padding:10px 6px;font-size:.78rem}
+  .capa b{display:block;font-size:1.05rem;color:var(--azul)}
+  .flecha{color:var(--suave)}
+  .metricas{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+  .metricas div{background:#f8fafc;border-radius:10px;padding:8px;text-align:center;font-size:.75rem;color:var(--suave)}
+  .metricas b{display:block;font-size:1.05rem;color:var(--texto)}
+  .formula{font-family:"Cambria Math",Georgia,serif;background:#f8fafc;border-radius:10px;padding:10px;text-align:center;font-size:1rem;margin:10px 0}
+  p.nota{font-size:.85rem;color:var(--suave);margin:.4rem 0}
+  footer{text-align:center;color:var(--suave);font-size:.8rem;padding:0 16px 28px}
+  @media (max-width:900px){main{grid-template-columns:1fr}.resultados{grid-template-columns:1fr 1fr}.kpi.prin{grid-column:1/-1}.escena{height:340px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div>
+    <h1>Simulador de altitud de un drone</h1>
+    <p>Una red neuronal artificial estima la altura a partir de la temperatura y la presión atmosférica.</p>
+  </div>
+  <div class="estado"><span class="punto" id="punto"></span><span id="estado">Cargando la red neuronal…</span></div>
+</div></header>
+
+<main>
+  <div class="col">
+    <section class="card">
+      <h2>Lecturas del drone <small>(sensor barométrico)</small></h2>
+      <div class="campo">
+        <label for="t">Temperatura <span class="num"><input type="number" id="t-num" step="0.1"><span class="u">°C</span></span></label>
+        <input type="range" id="t" min="-20" max="45" step="0.1">
+        <div class="rango"><span>−20 °C</span><span>45 °C</span></div>
+      </div>
+      <div class="campo">
+        <label for="p">Presión atmosférica <span class="num"><input type="number" id="p-num" step="0.1"><span class="u">hPa</span></span></label>
+        <input type="range" id="p" min="500" max="1030" step="0.1">
+        <div class="rango"><span>500 hPa</span><span>1030 hPa</span></div>
+      </div>
+      <div style="font-size:.8rem;color:var(--suave);margin-bottom:4px">Lugares de ejemplo:</div>
+      <div class="chips" id="chips"></div>
+    </section>
+
+    <section class="card">
+      <h2>Punto de despegue</h2>
+      <div class="campo">
+        <label for="t0">Temperatura <span class="num"><input type="number" id="t0" step="0.1"><span class="u">°C</span></span></label>
+      </div>
+      <div class="campo">
+        <label for="p0">Presión <span class="num"><input type="number" id="p0" step="0.1"><span class="u">hPa</span></span></label>
+      </div>
+      <div class="fila-btn">
+        <button class="btn btn-sec" id="calibrar" disabled>Fijar aquí el despegue</button>
+        <button class="btn btn-prim" id="volar" disabled>▶ Simular vuelo</button>
+      </div>
+      <p class="nota">«Simular vuelo» hace subir el drone 400 m y bajar. Durante el vuelo la presión y la temperatura cambian, y la red recalcula la altura en cada instante.</p>
+    </section>
+  </div>
+
+  <div class="col">
+    <div class="resultados">
+      <div class="kpi prin"><div class="t">Altitud estimada por la RNA</div><div class="v" id="k-alt">–<span>m s. n. m.</span></div><div class="s" id="k-tiempo">&nbsp;</div></div>
+      <div class="kpi"><div class="t">Altura sobre el despegue</div><div class="v" id="k-rel">–<span>m</span></div><div class="s" id="k-desp">&nbsp;</div></div>
+      <div class="kpi"><div class="t">Comparación con la fórmula física</div><div class="v" id="k-err">–<span>m</span></div><div class="s" id="k-form">&nbsp;</div></div>
+    </div>
+
+    <section class="card" style="padding:12px">
+      <div class="escena"><svg id="escena" viewBox="0 0 800 430" preserveAspectRatio="none" aria-label="Posición del drone"></svg></div>
+      <div class="aviso" id="aviso">Estos valores están fuera del rango con el que se entrenó la red (−20 a 45 °C y 500 a 1030 hPa). La predicción puede no ser confiable.</div>
+    </section>
+
+    <section class="card">
+      <h2>Lo que aprendió la red <small id="curva-t"></small></h2>
+      <canvas id="grafica" width="1400" height="520"></canvas>
+      <div class="leyenda">
+        <span><i style="background:var(--azul2)"></i>Red neuronal</span>
+        <span><i style="background:repeating-linear-gradient(90deg,var(--naranja) 0 5px,transparent 5px 9px)"></i>Fórmula física</span>
+        <span>● Lectura actual</span><span>Si las dos curvas se superponen, la red aprendió bien la física.</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>¿Cómo funciona?</h2>
+      <div class="red">
+        <div class="capa"><b>2</b>entradas<br>T, P</div><span class="flecha">→</span>
+        <div class="capa"><b>32</b>neuronas<br>sigmoide</div><span class="flecha">→</span>
+        <div class="capa"><b>32</b>neuronas<br>sigmoide</div><span class="flecha">→</span>
+        <div class="capa"><b>1</b>salida<br>altitud</div>
+      </div>
+      <p class="nota">La red se entrenó en Python con Keras, con 3.500 ejemplos generados a partir de la ecuación hipsométrica (la que usan los barómetros de los drones) más ruido de sensor. La red nunca vio la fórmula: aprendió la relación a partir de los ejemplos. Después se exportó a TensorFlow.js y ahora se ejecuta en tu navegador.</p>
+      <div class="formula">h = (T + 273,15) / 0,0065 · [ (1013,25 / P)<sup>1/5,257</sup> − 1 ]</div>
+      <div class="metricas">
+        <div><b id="m-mae">–</b>error medio (MAE)</div>
+        <div><b id="m-max">–</b>error máximo</div>
+        <div><b id="m-r2">–</b>R²</div>
+      </div>
+      <p class="nota">La altura sobre el despegue es la diferencia entre la altitud que la red calcula con las lecturas del drone y la que calcula con las del punto de despegue.</p>
+    </section>
+  </div>
+</main>
+<footer>Taller de Redes Neuronales Artificiales · Keras + TensorFlow.js</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const P_MAR = 1013.25, RANGO_T = [-20, 45], RANGO_P = [500, 1030];
+const LUGARES = [
+  {n:"Cartagena", t:30, p:1010},
+  {n:"Medellín", t:22, p:850},
+  {n:"Bogotá", t:14, p:752},
+  {n:"Nevado del Ruiz", t:-5, p:530},
+  {n:"Atmósfera estándar", t:15, p:1013.25},
+];
+let modelo = null, info = {}, volando = false;
+let altVista = null;   // altitud mostrada (animada) del drone
+
+const formula = (T, P) => (T + 273.15) / 0.0065 * (Math.pow(P_MAR / P, 1 / 5.257) - 1);
+const presionEn = (h, T) => P_MAR * Math.pow(1 + 0.0065 * h / (T + 273.15), -5.257);
+const fmt = (x, d = 0) => x.toLocaleString("es-CO", {minimumFractionDigits: d, maximumFractionDigits: d});
+
+// ---------- Red neuronal ----------
+function predecir(pares){                       // pares: [[T, P], ...] → altitudes (m)
+  return tf.tidy(() => modelo.predict(tf.tensor2d(pares, [pares.length, 2])).dataSync());
+}
+
+async function iniciar(){
+  try{
+    await tf.setBackend("cpu");                 // red pequeña (1.190 parámetros): en CPU es más rápida y compatible
+    modelo = await tf.loadGraphModel("model/model.json");
+    try { info = await (await fetch("model/info.json")).json(); } catch(e) {}
+    predecir([[15, 1013]]);                     // calentamiento
+    $("punto").className = "punto ok";
+    $("estado").textContent = "Red neuronal lista · " + tf.getBackend();
+    ["calibrar", "volar"].forEach(id => $(id).disabled = false);
+    if (info.mae_m != null){
+      $("m-mae").textContent = fmt(info.mae_m, 1) + " m";
+      $("m-max").textContent = fmt(info.error_max_m, 1) + " m";
+      $("m-r2").textContent = info.r2.toFixed(5);
+    }
+    actualizar();
+  }catch(err){
+    console.error(err);
+    $("punto").className = "punto error";
+    $("estado").textContent = "No se pudo cargar el modelo (" + err.message + ")";
+  }
+}
+
+// ---------- Entradas ----------
+function leer(){ return { T: +$("t-num").value, P: +$("p-num").value, T0: +$("t0").value, P0: +$("p0").value }; }
+function fijar(T, P){
+  $("t").value = T; $("p").value = P;
+  $("t-num").value = (+T).toFixed(1); $("p-num").value = (+P).toFixed(1);
+}
+$("t").oninput = () => { $("t-num").value = (+$("t").value).toFixed(1); actualizar(); };
+$("p").oninput = () => { $("p-num").value = (+$("p").value).toFixed(1); actualizar(); };
+$("t-num").oninput = () => { $("t").value = $("t-num").value; actualizar(); };
+$("p-num").oninput = () => { $("p").value = $("p-num").value; actualizar(); };
+$("t0").oninput = $("p0").oninput = () => actualizar();
+$("calibrar").onclick = () => { const v = leer(); $("t0").value = v.T.toFixed(1); $("p0").value = v.P.toFixed(1); actualizar(); };
+
+$("chips").innerHTML = LUGARES.map((l, i) => `<button class="chip" data-i="${i}">${l.n}</button>`).join("");
+$("chips").onclick = e => {
+  const b = e.target.closest(".chip"); if (!b) return;
+  const l = LUGARES[b.dataset.i];
+  fijar(l.t, l.p); $("t0").value = l.t; $("p0").value = l.p; actualizar();
+};
+
+// ---------- Cálculo principal ----------
+function actualizar(){
+  if (!modelo) return;
+  const {T, P, T0, P0} = leer();
+  const t0 = performance.now();
+  const [alt, altDesp] = predecir([[T, P], [T0, P0]]);
+  const ms = performance.now() - t0;
+  const rel = alt - altDesp;
+  const ref = formula(T, P);
+
+  $("k-alt").innerHTML = `${fmt(alt)}<span>m s. n. m.</span>`;
+  $("k-tiempo").textContent = `Inferencia en ${fmt(ms, 1)} ms`;
+  $("k-rel").innerHTML = `${rel >= 0 ? "+" : ""}${fmt(rel, 1)}<span>m</span>`;
+  $("k-desp").textContent = `Despegue a ${fmt(altDesp)} m s. n. m.`;
+  const d = alt - ref;
+  $("k-err").innerHTML = `${d >= 0 ? "+" : ""}${fmt(d, 1)}<span>m</span>`;
+  $("k-form").textContent = `Fórmula: ${fmt(ref)} m · error ${fmt(Math.abs(d) / Math.max(Math.abs(ref), 1) * 100, 2)} %`;
+
+  const fuera = T < RANGO_T[0] || T > RANGO_T[1] || P < RANGO_P[0] || P > RANGO_P[1] ||
+                T0 < RANGO_T[0] || T0 > RANGO_T[1] || P0 < RANGO_P[0] || P0 > RANGO_P[1];
+  $("aviso").style.display = fuera ? "block" : "none";
+
+  objetivo = {alt, altDesp};
+  if (!animando) requestAnimationFrame(animarEscena);
+  dibujarCurva(T, P, alt);
+}
+
+// ---------- Escena (drone + regla de altitud con zoom automático) ----------
+let objetivo = null, animando = false, vista = null;
+function animarEscena(){
+  animando = true;
+  const destino = {
+    alt: objetivo.alt, altDesp: objetivo.altDesp,
+    span: Math.max(120, Math.abs(objetivo.alt - objetivo.altDesp) * 1.7)
+  };
+  if (!vista) vista = {...destino};
+  const k = volando ? 0.35 : 0.15;
+  let listo = true;
+  for (const c of ["alt", "altDesp", "span"]){
+    const diff = destino[c] - vista[c];
+    vista[c] += diff * k;
+    if (Math.abs(diff) > 0.05) listo = false;
+  }
+  dibujarEscena(vista);
+  if (listo) { animando = false; return; }
+  requestAnimationFrame(animarEscena);
+}
+
+function dibujarEscena(v){
+  const W = 800, H = 430, suelo = 370, techo = 40;
+  const bajo = Math.min(v.alt, v.altDesp), alto = Math.max(v.alt, v.altDesp);
+  const centro = (bajo + alto) / 2;
+  const minV = Math.min(centro - v.span / 2, v.altDesp - v.span * 0.12);
+  const maxV = minV + v.span;
+  const Y = h => suelo - (h - minV) / (maxV - minV) * (suelo - techo);
+  const paso = [10, 20, 25, 50, 100, 200, 250, 500, 1000].find(s => v.span / s <= 8) || 1000;
+  let marcas = "";
+  for (let h = Math.ceil(minV / paso) * paso; h <= maxV; h += paso){
+    const y = Y(h);
+    if (y < 14 || y > H - 8) continue;
+    marcas += `<line x1="70" x2="800" y1="${y}" y2="${y}" stroke="#ffffff" stroke-opacity=".55"/>
+      <text x="62" y="${y + 4}" text-anchor="end" font-size="12" fill="#1e3a5f">${fmt(h)} m</text>`;
+  }
+  const yD = Y(v.altDesp), yA = Y(v.alt), xD = 470;
+  const helice = (cx, cy) => `<ellipse cx="${cx}" cy="${cy}" rx="22" ry="4" fill="#0f172a" fill-opacity=".25"><animate attributeName="rx" values="22;8;22" dur=".18s" repeatCount="indefinite"/></ellipse>`;
+  $("escena").innerHTML = `
+    <defs><linearGradient id="g-montana" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b8c5a"/><stop offset="1" stop-color="#3f6b3e"/></linearGradient></defs>
+    <circle cx="700" cy="70" r="28" fill="#fde68a" fill-opacity=".9"/>
+    <g fill="#fff" fill-opacity=".85"><ellipse cx="180" cy="90" rx="46" ry="14"/><ellipse cx="210" cy="80" rx="30" ry="14"/><ellipse cx="560" cy="150" rx="40" ry="11"/></g>
+    ${marcas}
+    <path d="M70 ${yD} L160 ${yD - 40} L230 ${yD - 12} L310 ${yD - 55} L380 ${yD} Z" fill="#7aa874" fill-opacity=".6"/>
+    <rect x="70" y="${yD}" width="730" height="${Math.max(0, H - yD)}" fill="url(#g-montana)"/>
+    <line x1="70" x2="800" y1="${yD}" y2="${yD}" stroke="#14532d" stroke-width="2"/>
+    <g transform="translate(${xD - 40},${yD - 6})"><rect width="80" height="6" rx="2" fill="#334155"/><text x="40" y="22" text-anchor="middle" font-size="12" fill="#ecfdf5" font-weight="600">Despegue · ${fmt(v.altDesp)} m</text></g>
+    <line x1="${xD + 80}" x2="${xD + 80}" y1="${yD}" y2="${yA + 14}" stroke="#ea580c" stroke-width="2" stroke-dasharray="5 4"/>
+    <text x="${xD + 90}" y="${(yD + yA) / 2 + 4}" font-size="13" font-weight="700" fill="#9a3412">${(v.alt - v.altDesp) >= 0 ? "+" : ""}${fmt(v.alt - v.altDesp, 1)} m</text>
+    <g transform="translate(${xD},${yA})">
+      <line x1="-34" x2="34" y1="0" y2="0" stroke="#1e293b" stroke-width="4" stroke-linecap="round"/>
+      <rect x="-16" y="-7" width="32" height="16" rx="6" fill="#1565c0"/>
+      <circle cx="0" cy="12" r="4" fill="#0f172a"/>
+      <line x1="-30" x2="-30" y1="0" y2="-7" stroke="#1e293b" stroke-width="2"/><line x1="30" x2="30" y1="0" y2="-7" stroke="#1e293b" stroke-width="2"/>
+      ${helice(-30, -8)}${helice(30, -8)}
+      <line x1="-12" x2="-18" y1="9" y2="17" stroke="#1e293b" stroke-width="2"/><line x1="12" x2="18" y1="9" y2="17" stroke="#1e293b" stroke-width="2"/>
+    </g>
+    <g transform="translate(${xD - 190},${yA - 16})">
+      <rect width="140" height="32" rx="8" fill="#fff" fill-opacity=".92"/>
+      <text x="70" y="21" text-anchor="middle" font-size="14" font-weight="700" fill="#0b3b66">${fmt(v.alt)} m s. n. m.</text>
+    </g>`;
+}
+
+// ---------- Curva aprendida: altitud vs presión a la temperatura actual ----------
+function dibujarCurva(T, Pact, altAct){
+  const c = $("grafica"), ctx = c.getContext("2d");
+  const W = c.width, H = c.height, m = {l: 110, r: 30, t: 24, b: 70};
+  ctx.clearRect(0, 0, W, H);
+  const Ps = Array.from({length: 61}, (_, i) => RANGO_P[0] + i * (RANGO_P[1] - RANGO_P[0]) / 60);
+  const red = predecir(Ps.map(p => [T, p]));
+  const fis = Ps.map(p => formula(T, p));
+  const yMax = 7500, yMin = -500;
+  const X = p => m.l + (p - RANGO_P[0]) / (RANGO_P[1] - RANGO_P[0]) * (W - m.l - m.r);
+  const Y = h => H - m.b - (h - yMin) / (yMax - yMin) * (H - m.t - m.b);
+  ctx.font = "22px system-ui"; ctx.fillStyle = "#64748b"; ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 2;
+  for (let h = 0; h <= 7000; h += 1000){
+    ctx.beginPath(); ctx.moveTo(m.l, Y(h)); ctx.lineTo(W - m.r, Y(h)); ctx.stroke();
+    ctx.textAlign = "right"; ctx.fillText(fmt(h) + " m", m.l - 12, Y(h) + 7);
+  }
+  ctx.textAlign = "center";
+  for (let p = 500; p <= 1000; p += 100) ctx.fillText(p + " hPa", X(p), H - m.b + 34);
+  ctx.fillText("Presión atmosférica", (m.l + W - m.r) / 2, H - 8);
+  const linea = (vals, color, guion) => {
+    ctx.beginPath(); ctx.setLineDash(guion); ctx.strokeStyle = color; ctx.lineWidth = guion.length ? 4 : 6;
+    vals.forEach((h, i) => i ? ctx.lineTo(X(Ps[i]), Y(h)) : ctx.moveTo(X(Ps[i]), Y(h)));
+    ctx.stroke(); ctx.setLineDash([]);
+  };
+  linea(red, "#1565c0", []);
+  linea(fis, "#ea580c", [14, 10]);
+  if (Pact >= RANGO_P[0] && Pact <= RANGO_P[1]){
+    ctx.beginPath(); ctx.fillStyle = "#0b3b66"; ctx.arc(X(Pact), Y(altAct), 11, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 4; ctx.stroke();
+  }
+  $("curva-t").textContent = `(curva a ${fmt(T, 1)} °C)`;
+}
+
+// ---------- Simulación de vuelo ----------
+$("volar").onclick = () => {
+  if (volando) { volando = false; return; }
+  const {T0, P0} = leer();
+  const hDesp = formula(T0, P0);
+  volando = true; $("volar").textContent = "⏹ Detener"; $("calibrar").disabled = true;
+  const dur = 9000, subida = 400, inicio = performance.now();
+  const paso = ahora => {
+    const f = Math.min((ahora - inicio) / dur, 1);
+    const dh = subida * Math.sin(Math.PI * f) ** 1.5;            // sube y baja suavemente
+    const T = T0 - 0.0065 * dh;                                   // la temperatura baja 6,5 °C por km
+    const P = presionEn(hDesp + dh, T);
+    fijar(T.toFixed(2), P.toFixed(2)); actualizar();
+    if (f < 1 && volando) requestAnimationFrame(paso);
+    else { volando = false; $("volar").textContent = "▶ Simular vuelo"; $("calibrar").disabled = false; }
+  };
+  requestAnimationFrame(paso);
+};
+
+// Valores iniciales: despegue en Medellín, drone ~50 m arriba
+$("t0").value = 22; $("p0").value = 850;
+fijar(21.7, 844.6);
+window.addEventListener("resize", () => { if (modelo) actualizar(); });
+iniciar();
+</script>
+</body>
+</html>

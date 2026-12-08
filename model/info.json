@@ -1,0 +1,15 @@
+{
+ "mae_m": 5.43,
+ "error_max_m": 30.47,
+ "r2": 0.999984,
+ "rango_temperatura_C": [
+  -20,
+  45
+ ],
+ "rango_presion_hPa": [
+  500,
+  1030
+ ],
+ "arquitectura": "2 → 32 (sigmoide) → 32 (sigmoide) → 1",
+ "ejemplos_entrenamiento": 3500
+}
